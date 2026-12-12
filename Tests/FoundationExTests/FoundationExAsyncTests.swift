@@ -72,6 +72,26 @@ struct FoundationExAsyncTests {
     }
 
     @Test
+    func queuedWaitersKeepThePermitDuringHandoff() async {
+        let semaphore = AsyncSemaphore(maxCount: 1)
+        let tracker = ConcurrencyTracker()
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<20 {
+                group.addTask {
+                    for _ in 0..<100 {
+                        await semaphore.aquire()
+                        await tracker.enter()
+                        await Task.yield()
+                        await tracker.leave()
+                        await semaphore.release()
+                    }
+                }
+            }
+        }
+        #expect(await tracker.maximumActiveCount() == 1)
+    }
+
+    @Test
     func semaphoreLimitsConcurrentAccess() async {
         let semaphore = AsyncSemaphore(maxCount: 2)
         let tracker = ConcurrencyTracker()

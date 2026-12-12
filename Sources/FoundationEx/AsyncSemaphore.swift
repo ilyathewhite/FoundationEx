@@ -22,15 +22,16 @@ public actor AsyncSemaphore {
             await withCheckedContinuation { continuation in
                 self.continuations.append(continuation)
             }
-            count += 1
         }
     }
 
     public func release() {
-        count -= 1
-        if !continuations.isEmpty {
-            let continuation = continuations.removeFirst()
-            continuation.resume()
+        if continuations.isEmpty {
+            count -= 1
+        }
+        else {
+            // The waiter owns this permit even before its task resumes.
+            continuations.removeFirst().resume()
         }
     }
 }
