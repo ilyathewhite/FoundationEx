@@ -62,7 +62,40 @@ struct ResourceDownloaderTests {
     }
 
     @Test
-    func wrapsDownloadFailures() async throws {
+    func failedProcessingCanBeRetriedAndTheSuccessfulRetryIsCached() async throws {
+        let url = URL(string: "https://foundationex.test/process")!
+        try await withRegisteredMockURLProtocol(responses: [url: .init(data: Data("retry".utf8))]) {
+            let downloader = ResourceDownloader<String>(maxConcurrentCount: 1)
+            await #expect(throws: CocoaError.self) {
+                try await downloader.download(url: url) { _ in throw CocoaError(.fileReadCorruptFile) }
+            }
+            let retried = try await downloader.download(url: url) { String(decoding: $0, as: UTF8.self) }
+            let cached = try await downloader.download(url: url) { _ in "unexpected" }
+            #expect(retried == "retry")
+            #expect(cached == retried)
+            #expect(MockURLProtocol.requestCount(for: url) == 2)
+        }
+    }
+
+    @Test
+    func concurrentCallersShareOnePendingRequest() async throws {
+        let url = URL(string: "https://foundationex.test/shared")!
+        try await withRegisteredMockURLProtocol(responses: [url: .init(data: Data("one".utf8), delay: 10_000_000)]) {
+            let downloader = ResourceDownloader<String>(maxConcurrentCount: 1)
+            try await withThrowingTaskGroup(of: String.self) { group in
+                for _ in 0..<10 {
+                    group.addTask {
+                        try await downloader.download(url: url) { String(decoding: $0, as: UTF8.self) }
+                    }
+                }
+                for try await value in group { #expect(value == "one") }
+            }
+            #expect(MockURLProtocol.requestCount(for: url) == 1)
+        }
+    }
+
+    @Test
+    func wrapsDownloadFailuresAndAllowsRetry() async throws {
         enum Failure: Error {
             case failed
         }
@@ -82,6 +115,10 @@ struct ResourceDownloaderTests {
             }
 
             #expect(didThrow)
+            #expect(MockURLProtocol.requestCount(for: url) == 1)
+            MockURLProtocol.reset(responses: [url: .init(data: Data("back online".utf8))])
+            let recovered = try await downloader.download(url: url) { String(decoding: $0, as: UTF8.self) }
+            #expect(recovered == "back online")
             #expect(MockURLProtocol.requestCount(for: url) == 1)
         }
     }

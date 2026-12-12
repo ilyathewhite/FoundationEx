@@ -38,18 +38,29 @@ public actor ResourceDownloader<T: Sendable> {
     }
 
     public func download(url: URL, process: @escaping @Sendable (Data) async throws -> T) async throws -> T {
-        if let box = cache.object(forKey: url as NSURL) {
+        let key = url as NSURL
+        let box: TaskBox
+        if let cached = cache.object(forKey: key) {
+            box = cached
+        }
+        else {
+            // Register the shared work before suspending for a permit.
+            box = TaskBox(task: Task {
+                await semaphore.aquire()
+                defer { Task { await semaphore.release() } }
+                let data = try await download(url: url)
+                return try await process(data)
+            })
+            cache.setObject(box, forKey: key)
+        }
+        do {
             return try await box.task.value
         }
-
-        await semaphore.aquire()
-        let task = Task {
-            defer { Task { await semaphore.release() } }
-
-            let data = try await download(url: url)
-            return try await process(data)
+        catch {
+            if cache.object(forKey: key) === box {
+                cache.removeObject(forKey: key)
+            }
+            throw error
         }
-        cache.setObject(TaskBox(task: task), forKey: url as NSURL)
-        return try await task.value
     }
 }
