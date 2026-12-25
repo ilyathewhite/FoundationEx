@@ -8,10 +8,6 @@
 import Foundation
 
 public actor ResourceDownloader<T: Sendable> {
-    enum DownloadError: Error {
-        case download(Error)
-    }
-
     class TaskBox: NSObject {
         let task: Task<T, Error>
 
@@ -28,13 +24,11 @@ public actor ResourceDownloader<T: Sendable> {
     }
 
     private func download(url: URL) async throws -> Data {
-        do {
-            let (data, _) = try await URLSession.shared.data(for: .init(url: url))
-            return data
+        let (data, response) = try await URLSession.shared.data(for: .init(url: url))
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw URLError(.badServerResponse, userInfo: [NSURLErrorFailingURLErrorKey: url])
         }
-        catch {
-            throw DownloadError.download(error)
-        }
+        return data
     }
 
     public func download(url: URL, process: @escaping @Sendable (Data) async throws -> T) async throws -> T {

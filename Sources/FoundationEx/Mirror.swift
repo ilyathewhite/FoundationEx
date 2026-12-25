@@ -159,7 +159,7 @@ public func codeString(
 
     var res = name
     if properties.isEmpty {
-        res.append("())")
+        res.append("()")
         return res
     }
 
@@ -239,6 +239,14 @@ private func codeStringImpl<T>(
             return String(describing: value)
         }
 
+        if let uuid = value as? UUID {
+            return "UUID(uuidString: \"\(uuid.uuidString)\")!"
+        }
+
+        if let character = value as? Character {
+            return String(reflecting: character)
+        }
+
         if value is any ExpressibleByStringLiteral {
             let str = String(describing: value)
             var res = ""
@@ -255,6 +263,9 @@ private func codeStringImpl<T>(
                 else if char == "\t" {
                     res.append("\\")
                     res.append("t")
+                }
+                else if char == "\r\n" {
+                    res.append("\\r\\n")
                 }
                 else if char == "\n" {
                     res.append("\\")
@@ -499,12 +510,6 @@ private func codeStringImpl<T>(
         res.append("]")
 
     case .set:
-        var valuesDict: [String: Any] = [:]
-        for (label, value) in mirror.children {
-            assert(label == nil)
-            valuesDict[nestedSingleLineCodeString(value, offset: offset + indent)] = value
-        }
-
         res.append("Set([")
         if !forceSingleLine {
             res.append("\n")
@@ -512,12 +517,8 @@ private func codeStringImpl<T>(
         let nestedOffset = offset + indent
         let nestedOffsetStr = indentString(offset: nestedOffset)
         var isFirst = true
-        for key in valuesDict.keys.sorted() {
-            guard let value = valuesDict[key] else {
-                assertionFailure()
-                continue
-            }
-
+        let values = mirror.children.map { nestedCodeString($0.value, offset: nestedOffset) }
+        for value in values.sorted() {
             if !isFirst {
                 res.append(",\(delimiter)")
             }
@@ -526,7 +527,7 @@ private func codeStringImpl<T>(
             }
 
             res.append(nestedOffsetStr)
-            res.append(nestedCodeString(value, offset: nestedOffset))
+            res.append(value)
         }
         if !forceSingleLine {
             res.append("\n")
@@ -535,7 +536,7 @@ private func codeStringImpl<T>(
         res.append("])")
 
     case .dictionary:
-        var dict: [String: Any] = [:]
+        var entries: [(key: String, value: String)] = []
         for (_, value) in mirror.children {
             let valueMirror = Mirror(reflecting: value)
             var key: String?
@@ -552,10 +553,10 @@ private func codeStringImpl<T>(
                 assertionFailure()
                 continue
             }
-            dict[key] = value
+            entries.append((key, nestedCodeString(value, offset: offset + indent)))
         }
 
-        guard !dict.isEmpty else {
+        guard !entries.isEmpty else {
             return "[:]"
         }
 
@@ -566,12 +567,8 @@ private func codeStringImpl<T>(
         let nestedOffset = offset + indent
         let nestedOffsetStr = indentString(offset: nestedOffset)
         var isFirst = true
-        for key in dict.keys.sorted() {
-            guard let value = dict[key] else {
-                assertionFailure()
-                continue
-            }
-
+        entries.sort { ($0.key, $0.value) < ($1.key, $1.value) }
+        for (key, value) in entries {
             if !isFirst {
                 res.append(",\(delimiter)")
             }
@@ -580,7 +577,7 @@ private func codeStringImpl<T>(
             }
             res.append(nestedOffsetStr)
             res.append("\(key): ")
-            res.append(nestedCodeString(value, offset: nestedOffset))
+            res.append(value)
         }
         if !forceSingleLine {
             res.append("\n")
@@ -616,7 +613,7 @@ private func codeStringImpl<T>(
                 nestedContent.append(": ")
                 nestedContent.append(nestedSingleLineCodeString(value, offset: nestedOffset))
 
-                if nestedContent.count > maxValueWidth {
+                if !forceSingleLine && nestedContent.count > maxValueWidth {
                     break
                 }
             }

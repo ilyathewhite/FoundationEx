@@ -14,6 +14,28 @@ import FoundationEx
 @Suite
 struct CodeStringTests {
     @Test
+    func singleLineTracesPreserveTrailingFieldsAndLiteralValues() {
+        struct Item {
+            let title = String(repeating: "a", count: 500)
+            let done = true
+        }
+        #expect(singleLineCodeString(Item()).hasSuffix(", done: true)"))
+        let id = UUID()
+        #expect(codeString(id).contains(id.uuidString))
+        #expect(codeString(Character("a")) == "\"a\"")
+        #expect(singleLineCodeString("a\r\nb") == "\"a\\r\\nb\"")
+    }
+
+    @Test
+    func truncatedDescriptionsKeepAllEntries() {
+        let keys = Set([[1], [2]])
+        let dictionary = [[1]: 2, [2]: 1]
+        #expect(codeString(keys, maxNestingLevel: 0) == "Set([[...], [...]])")
+        #expect(codeString(dictionary, maxNestingLevel: 0) == "[[...]: 1, [...]: 2]")
+        #expect(codeString(name: "Empty", properties: [:], maxValueWidth: 1) == "Empty()")
+    }
+
+    @Test
     func literals() {
         #expect(codeString(123) == "123")
         #expect(codeString("123") == "\"123\"")

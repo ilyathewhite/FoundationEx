@@ -146,6 +146,22 @@ struct FoundationExUtilitiesTests {
     }
 
     @Test
+    func lazySequencesKeepIndependentIteratorsAndStayFinishedAfterAnError() throws {
+        enum Stop: Error { case now }
+        let even = AnySequence(1...6).filterAsSequence { $0.isMultiple(of: 2) }
+        let mapped = try even.mapAsSequence { value in
+            if value == 4 { throw Stop.now }
+            return value * 10
+        }
+        let first = mapped.makeIterator()
+        #expect(first.next() == 20)
+        #expect(Array(even) == [2, 4, 6])
+        #expect(Array(mapped) == [20])
+        #expect(first.next() == nil)
+        #expect(first.next() == nil)
+    }
+
+    @Test
     func asyncTaskValueExposesOnlyCurrentStatePayload() {
         enum Failure: Error, Equatable {
             case failed
@@ -219,6 +235,8 @@ struct FoundationExUtilitiesTests {
     func hexColorParserRejectsMalformedInput() {
         #expect(throwsError { _ = try "12345".parseAsHexColor() })
         #expect(throwsError { _ = try "#3366zz".parseAsHexColor() })
+        #expect(throwsError { _ = try "#-16699".parseAsHexColor() })
+        #expect(throwsError { _ = try "336699+F".parseAsHexColor() })
         #expect(throwsError { _ = try "#3366990011".parseAsHexColor() })
     }
 

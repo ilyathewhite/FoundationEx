@@ -7,26 +7,22 @@
 
 public extension AnySequence {
     func mapAsSequence<T>(_ transform: @escaping (Element) throws -> T) rethrows -> AnySequence<T> {
-        let iterator = makeIterator()
-        return AnySequence<T> {
-            AnyIterator<T> {
-                guard let value = iterator.next() else { return nil }
-                return try? transform(value)
+        AnySequence<T> {
+            var iterator: Iterator? = makeIterator()
+            return AnyIterator<T> {
+                guard let value = iterator?.next() else { return nil }
+                do {
+                    return try transform(value)
+                }
+                catch {
+                    iterator = nil
+                    return nil
+                }
             }
         }
     }
 
     func filterAsSequence(_ isIncluded: @escaping (Element) -> Bool) -> AnySequence<Element> {
-        let iterator = makeIterator()
-        return AnySequence<Element> {
-            AnyIterator<Element> {
-                while let value = iterator.next() {
-                    if isIncluded(value) {
-                        return value
-                    }
-                }
-                return nil
-            }
-        }
+        AnySequence(lazy.filter(isIncluded))
     }
 }

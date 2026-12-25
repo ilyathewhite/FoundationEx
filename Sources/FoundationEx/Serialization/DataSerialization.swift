@@ -14,7 +14,15 @@ import Tagged
 public protocol PropertyListRepresentable {
     associatedtype PropertyListValue
     func encode() -> PropertyListValue
+    /// Propagate encoding failures when replacing a saved value.
+    func encodeForStorage() throws -> PropertyListValue
     static func decode(_: PropertyListValue) throws -> Self
+}
+
+extension PropertyListRepresentable {
+    public func encodeForStorage() throws -> PropertyListValue {
+        encode()
+    }
 }
 
 public enum PropertyListError<T>: Error {
@@ -51,6 +59,10 @@ extension Array: PropertyListRepresentable where Element: PropertyListRepresenta
         self.map { $0.encode() }
     }
 
+    public func encodeForStorage() throws -> Array<Element.PropertyListValue> {
+        try map { try $0.encodeForStorage() }
+    }
+
     public static func decode(_ plistValue: Array<Element.PropertyListValue>) throws -> Self {
         try plistValue.map { try Element.decode($0) }
     }
@@ -75,6 +87,11 @@ extension Tagged: PropertyListRepresentable where RawValue: PropertyListRepresen
     public func encode() -> RawValue.PropertyListValue {
         rawValue.encode()
     }
+
+    public func encodeForStorage() throws -> RawValue.PropertyListValue {
+        try rawValue.encodeForStorage()
+    }
+
     public static func decode(_ encodedValue: RawValue.PropertyListValue) throws -> Self {
         try .init(RawValue.decode(encodedValue))
     }
@@ -82,6 +99,10 @@ extension Tagged: PropertyListRepresentable where RawValue: PropertyListRepresen
 
 
 extension JSONRawValue: PropertyListRepresentable {
+    public func encodeForStorage() throws -> String {
+        String(decoding: try JSONEncoder().encode(value), as: UTF8.self)
+    }
+
     public func encode() -> String {
         rawValue
     }
@@ -98,6 +119,11 @@ extension Optional: PropertyListRepresentable where Wrapped: PropertyListReprese
     public func encode() -> Wrapped.PropertyListValue? {
         self.map { $0.encode() }
     }
+
+    public func encodeForStorage() throws -> Wrapped.PropertyListValue? {
+        try map { try $0.encodeForStorage() }
+    }
+
     public static func decode(_ encodedValue: Wrapped.PropertyListValue?) throws -> Self {
         try encodedValue.map { try Wrapped.decode($0) }
     }
@@ -109,6 +135,10 @@ public protocol PropertyListRepresentableAsJSON: PropertyListRepresentable where
 }
 
 extension PropertyListRepresentableAsJSON {
+    public func encodeForStorage() throws -> String {
+        try JSONRawValue(self).encodeForStorage()
+    }
+
     public func encode() -> String {
         JSONRawValue(self).encode()
     }

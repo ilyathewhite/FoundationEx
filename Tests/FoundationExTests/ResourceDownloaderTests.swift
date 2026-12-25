@@ -11,6 +11,41 @@ import FoundationEx
 @Suite(.serialized)
 struct ResourceDownloaderTests {
     @Test
+    func offlineErrorRemainsAvailableToTheCaller() async throws {
+        let url = URL(string: "https://foundationex.test/offline")!
+        let offline = MockURLProtocol.MockResponse(data: Data(), error: URLError(.notConnectedToInternet))
+        try await withRegisteredMockURLProtocol(responses: [url: offline]) {
+            let downloader = ResourceDownloader<Data>(maxConcurrentCount: 1)
+            do {
+                _ = try await downloader.download(url: url) { $0 }
+                Issue.record("Expected a transport error")
+            }
+            catch let error as URLError {
+                #expect(error.code == .notConnectedToInternet)
+            }
+        }
+    }
+
+    @Test
+    func httpFailureDoesNotProcessOrCacheTheErrorPage() async throws {
+        let url = URL(string: "https://foundationex.test/unavailable")!
+        let failure = MockURLProtocol.MockResponse(data: Data("unavailable".utf8), statusCode: 503)
+        try await withRegisteredMockURLProtocol(responses: [url: failure]) {
+            let downloader = ResourceDownloader<String>(maxConcurrentCount: 1)
+            await #expect(throws: (any Error).self) {
+                try await downloader.download(url: url) { _ in
+                    Issue.record("Processed the error page")
+                    return "error"
+                }
+            }
+            MockURLProtocol.reset(responses: [url: .init(data: Data("recovered".utf8))])
+            let result = try await downloader.download(url: url) { String(decoding: $0, as: UTF8.self) }
+            #expect(result == "recovered")
+            #expect(MockURLProtocol.requestCount(for: url) == 1)
+        }
+    }
+
+    @Test
     func returnsCachedProcessedValueWithoutRepeatingRequest() async throws {
         let url = URL(string: "https://foundationex.test/cached")!
         try await withRegisteredMockURLProtocol(responses: [url: .init(data: Data("hello".utf8))]) {
@@ -95,7 +130,7 @@ struct ResourceDownloaderTests {
     }
 
     @Test
-    func wrapsDownloadFailuresAndAllowsRetry() async throws {
+    func propagatesDownloadFailuresAndAllowsRetry() async throws {
         enum Failure: Error {
             case failed
         }

@@ -48,8 +48,9 @@ extension DefaultsStorage {
         if let optional = value as? AnyOptional, optional.isNil {
             removeObject(forKey: key)
         }
-        else {
-            set(value.encode(), forKey: key)
+        else if let encoded = try? value.encodeForStorage(),
+                PropertyListSerialization.propertyList(encoded, isValidFor: .binary) {
+            set(encoded, forKey: key)
         }
     }
 }

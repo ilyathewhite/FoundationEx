@@ -10,6 +10,23 @@ import FoundationEx
 
 @Suite
 struct FoundationExSerializationTests {
+    @Test
+    func invalidWritesPreservePreviousDefaults() {
+        struct Reading: PropertyListRepresentableAsJSON {
+            let number: Double
+        }
+        let storage = TestDefaultsStorage()
+        storage.maybeSet(Reading(number: 4), forKey: "reading")
+        let previous = storage.object(forKey: "reading") as? String
+        #expect(previous != nil)
+        storage.maybeSet(Reading(number: .nan), forKey: "reading")
+        #expect(storage.object(forKey: "reading") as? String == previous)
+        storage.maybeSet([JSONRawValue(Double.infinity)], forKey: "reading")
+        #expect(storage.object(forKey: "reading") as? String == previous)
+        storage.maybeSet([1, nil, 3], forKey: "reading")
+        #expect(storage.object(forKey: "reading") as? String == previous)
+    }
+
     private struct Profile: Codable, Equatable, PropertyListRepresentableAsJSON {
         let name: String
         let score: Int

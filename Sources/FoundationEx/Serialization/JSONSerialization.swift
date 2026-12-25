@@ -31,12 +31,7 @@ public struct JSONRawValue<T: Codable>: RawRepresentable {
     }
 
     public var rawValue: String {
-        guard let data = try? JSONEncoder().encode(value),
-              let string = String(data: data, encoding: .utf8)
-        else {
-            return "{}"
-        }
-        return string
+        (try? encodeForStorage()) ?? "{}"
     }
 
     public init?(rawValue: String) {

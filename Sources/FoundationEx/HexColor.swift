@@ -11,10 +11,8 @@ import CoreGraphics
 extension String {
     public func parseAsHexColor() throws -> (r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat) {
         enum ParseHexError: Error {
-            case mustStartWithHash
             case invalidCharCount
             case invalidComponentFormat
-            case invalidArgs
         }
 
         func getComponent(_ remaining: Substring) throws -> (CGFloat, Substring) {
@@ -22,7 +20,7 @@ extension String {
             guard componentHex.count == 2 else {
                 throw ParseHexError.invalidComponentFormat
             }
-            guard let value = Int(componentHex, radix: 16) else {
+            guard componentHex.allSatisfy(\.isHexDigit), let value = Int(componentHex, radix: 16) else {
                 throw ParseHexError.invalidComponentFormat
             }
             return (CGFloat(value) / 255.0, remaining.dropFirst(2))
